@@ -1,0 +1,122 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>條碼查詢</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<style>
+*{box-sizing:border-box}body{font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;margin:0;padding:16px 16px 110px;background:#f6f6f4;color:#111}
+h1{font-size:34px;margin:8px 0 4px}.sub{color:#555;margin:0 0 18px}
+input{width:100%;padding:16px;font-size:18px;border:2px solid #111;border-radius:16px;margin:6px 0}
+button{padding:16px 20px;font-size:18px;font-weight:700;border:2px solid #111;border-radius:999px;background:#fff;cursor:pointer}
+.primary{background:#e85d04;color:#fff;border-color:#e85d04}.row{display:flex;gap:10px}.row>*{flex:1}
+.card{background:#fff;border:1px solid #ddd;border-radius:18px;padding:16px;margin:12px 0}
+.price{color:#e85d04;font-size:30px;font-weight:800}.muted{color:#666}
+#sumbar{position:fixed;left:0;right:0;bottom:0;background:#111;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;font-size:18px}
+#sumbar button{padding:10px 16px;font-size:16px}
+#reader{width:100%;max-width:480px;margin:12px auto}
+dialog{border:none;border-radius:20px;padding:20px;width:min(92vw,440px)}
+</style></head><body>
+<h1>條碼查詢</h1><p class="sub">大家共用的商品資料庫：不用辦帳號，誰新增或改價，按重新整理就同步看到。</p>
+<label>輸入條碼或商品名字查詢</label>
+<input id="q" placeholder="例如 4710123456789 或 牛奶" oninput="render()">
+<div class="row"><button class="primary" onclick="scan()">掃描條碼</button><button onclick="openAdd()">＋ 新增商品</button></div>
+<div class="row" style="margin-top:10px"><button onclick="document.getElementById('photo').click()">拍照辨識條碼</button></div>
+<input id="photo" type="file" accept="image/*" capture="environment" style="display:none" onchange="scanPhoto(this)">
+<div class="row" style="margin-top:10px"><button onclick="load()">重新整理</button></div>
+<p id="status" class="muted">載入中…</p><div id="reader"></div><div id="list"></div>
+<dialog id="dlg"><h2 id="dlgTitle">新增商品</h2>
+<input id="fBarcode" placeholder="條碼">
+<button class="primary" style="width:100%" onclick="scanAdd()">即時掃描條碼</button>
+<div id="readerAdd"></div>
+<button style="width:100%;margin-top:8px" onclick="document.getElementById('photoAdd').click()">拍照辨識條碼</button>
+<input id="photoAdd" type="file" accept="image/*" capture="environment" style="display:none" onchange="scanPhotoAdd(this)">
+<input id="fName" placeholder="商品名字"><input id="fPrice" type="number" inputmode="decimal" placeholder="價格">
+<div class="row"><button onclick="dlg.close()">取消</button><button class="primary" onclick="save()">儲存</button></div></dialog>
+<div id="sumbar"><span id="sumText">加總 0 件 · NT$0</span><span><button onclick="clearCart()">清空</button> <button onclick="openCart()">查看清單</button></span></div>
+<dialog id="cartDlg"><h2>加總清單</h2><div id="cartList"></div><p id="cartTotal" style="font-size:22px;font-weight:800"></p>
+<div class="row"><button onclick="clearCart()">清空價格</button><button class="primary" onclick="document.getElementById('cartDlg').close()">關閉</button></div></dialog>
+<script>
+var API='https://script.google.com/macros/s/AKfycbyJFkxxNfVg1VUzZRUmkEQnrs5mmLyVRw1rCpwFHVcDwt0-m8iUIbXTwyAx1MCHhEJc/exec', products=[], cart={};
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function load(){statusEl('載入中…');fetch(API+'?api=1').then(function(r){return r.json()}).then(function(d){products=d.products||[];statusEl('共 '+products.length+' 筆商品');render()}).catch(function(){statusEl('連線失敗，請按重新整理再試')})}
+function statusEl(t){document.getElementById('status').textContent=t}
+function render(){var q=document.getElementById('q').value.trim().toLowerCase();
+ var rows=products.filter(function(p){return !q||p.barcode.toLowerCase().indexOf(q)>-1||p.name.toLowerCase().indexOf(q)>-1});
+ document.getElementById('list').innerHTML=rows.length?rows.map(function(p){
+  return '<div class="card"><div style="font-size:20px;font-weight:700">'+esc(p.name)+'</div><div class="muted">'+esc(p.barcode)+'</div><div class="price">NT$'+p.price+'</div>'+
+  '<div class="row"><button onclick="addCart(\\''+esc(p.barcode)+'\\')">＋ 加入加總'+(cart[p.barcode]?'（'+cart[p.barcode]+'）':'')+'</button>'+
+  '<button onclick="openAdd(\\''+esc(p.barcode)+'\\')">編輯</button><button onclick="del(\\''+esc(p.barcode)+'\\')">刪除</button></div></div>'}).join('')
+ :'<div class="card">查不到。按「新增商品」把這個條碼存進去。</div>';updateSum()}
+function updateSum(){var n=0,t=0;for(var b in cart){var p=products.filter(function(x){return x.barcode===b})[0];if(p){n+=cart[b];t+=p.price*cart[b]}}
+ document.getElementById('sumText').textContent='加總 '+n+' 件 · NT$'+t}
+function addCart(b){cart[b]=(cart[b]||0)+1;render()}
+function clearCart(){cart={};render();showSum()}
+function cartQty(b,d){cart[b]=(cart[b]||0)+d;if(cart[b]<=0)delete cart[b];render();showSum()}
+function showSum(){var dlg=document.getElementById('cartDlg');if(!dlg.open)return;
+ var lines=[],t=0;for(var b in cart){var p=products.filter(function(x){return x.barcode===b})[0];
+  if(p){t+=p.price*cart[b];lines.push('<div class="card"><b>'+esc(p.name)+'</b> NT$'+p.price+' × '+cart[b]+' = NT$'+(p.price*cart[b])+
+  '<div class="row"><button onclick="cartQty(\\''+esc(b)+'\\',-1)">－</button><button onclick="cartQty(\\''+esc(b)+'\\',1)">＋</button></div></div>')}}
+ document.getElementById('cartList').innerHTML=lines.length?lines.join(''):'<p>清單是空的</p>';
+ document.getElementById('cartTotal').textContent='總計 NT$'+t}
+function openCart(){document.getElementById('cartDlg').showModal();showSum()}
+function password(){var p=localStorage.getItem('barcodePw');if(!p){p=prompt('請輸入密碼');if(p)localStorage.setItem('barcodePw',p)}return p}
+function post(body){body.password=password();if(!body.password)return Promise.reject(new Error('未輸入密碼'));
+ return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)}).then(function(r){return r.json()}).then(function(d){
+  if(!d.ok){if(d.error==='密碼錯誤')localStorage.removeItem('barcodePw');throw new Error(d.error||'失敗')}
+  products=d.products||[];statusEl('共 '+products.length+' 筆商品');render();return d})}
+function openAdd(b){var p=products.filter(function(x){return x.barcode===b})[0];
+ document.getElementById('dlgTitle').textContent=p?'編輯商品':'新增商品';
+ document.getElementById('fBarcode').value=p?p.barcode:(b||'');
+ document.getElementById('fName').value=p?p.name:'';
+ document.getElementById('fPrice').value=p?p.price:'';
+ document.getElementById('dlg').showModal()}
+function save(){var b=document.getElementById('fBarcode').value.trim(),n=document.getElementById('fName').value.trim(),pr=Number(document.getElementById('fPrice').value);
+ if(!b||!n||isNaN(pr)){alert('條碼、名字、價格都要填');return}
+ post({action:'upsert',barcode:b,name:n,price:pr}).then(function(){document.getElementById('dlg').close()}).catch(function(e){alert(e.message)})}
+function del(b){if(!confirm('確定刪除這筆商品？'))return;post({action:'delete',barcode:b}).catch(function(e){alert(e.message)})}
+function onCode(code){document.getElementById('q').value=code;render();
+ var p=products.filter(function(x){return x.barcode===code})[0];
+ if(p){if(confirm(p.name+' NT$'+p.price+'\\n\\n加入加總？'))addCart(code)}else openAdd(code)}
+function decodePhoto(file){return new Promise(function(resolve,reject){
+ var url=URL.createObjectURL(file);
+ function tryZxing(u){if(!window.ZXing)return Promise.reject(new Error('no zxing'));
+  var reader=new ZXing.BrowserMultiFormatReader();
+  return reader.decodeFromImageUrl(u).then(function(r){return r.getText()})}
+ function tryHtml5(f){return new Html5Qrcode('reader').scanFile(f,false)}
+ function scaled(factor){return new Promise(function(res,rej){
+  var img=new Image();img.onload=function(){
+   var c=document.createElement('canvas');
+   c.width=Math.round(img.naturalWidth*factor);c.height=Math.round(img.naturalHeight*factor);
+   c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+   c.toBlob(function(b){res(b)},'image/jpeg',0.95)};
+  img.onerror=rej;img.src=url})}
+ tryZxing(url).then(resolve).catch(function(){
+  scaled(0.5).then(function(b){return tryZxing(URL.createObjectURL(b))}).then(resolve).catch(function(){
+   scaled(0.5).then(function(b){return tryHtml5(b)}).then(resolve).catch(function(){
+    tryHtml5(file).then(resolve).catch(reject)})})})})}
+function scanPhoto(input){if(!input.files||!input.files[0])return;
+ decodePhoto(input.files[0]).then(function(code){onCode(code)}).catch(function(){alert('這張照片辨識不到條碼，請讓條碼占滿畫面、對焦清楚、不要反光，再拍一次，或手動輸入')});
+ input.value=''}
+function scanPhotoAdd(input){if(!input.files||!input.files[0])return;
+ decodePhoto(input.files[0]).then(function(code){
+  document.getElementById('fBarcode').value=code;
+  var p=products.filter(function(x){return x.barcode===code})[0];
+  if(p){document.getElementById('fName').value=p.name;document.getElementById('fPrice').value=p.price;alert('這個條碼已經存過：'+p.name+' NT$'+p.price)}
+  else document.getElementById('fName').focus();
+ }).catch(function(){alert('這張照片辨識不到條碼，請讓條碼占滿畫面、對焦清楚、不要反光，再拍一次，或手動輸入')});
+ input.value=''}
+function scanAdd(){var el=document.getElementById('readerAdd');el.innerHTML='';
+ var h=new Html5Qrcode('readerAdd');
+ h.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:160}},function(code){
+  h.stop().then(function(){el.innerHTML='';document.getElementById('fBarcode').value=code;
+   var p=products.filter(function(x){return x.barcode===code})[0];
+   if(p){document.getElementById('fName').value=p.name;document.getElementById('fPrice').value=p.price;alert('這個條碼已經存過：'+p.name+' NT$'+p.price)}
+   else document.getElementById('fName').focus()});
+ },function(){}).catch(function(){el.innerHTML='<div class="card">相機打不開，請允許相機權限，或改用拍照辨識。</div>'})}
+function scan(){var el=document.getElementById('reader');el.innerHTML='';
+ var h=new Html5Qrcode('reader');
+ h.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:160}},function(code){
+  h.stop().then(function(){el.innerHTML='';onCode(code)});
+ },function(){}).catch(function(){el.innerHTML='<div class="card">即時掃描打不開（Google網頁限制），請改用上方「拍照辨識條碼」，或手動輸入。</div>'})}
+load();
+</script></body></html>
