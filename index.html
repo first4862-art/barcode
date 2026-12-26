@@ -44,8 +44,8 @@ function render(){var q=document.getElementById('q').value.trim().toLowerCase();
  var rows=products.filter(function(p){return !q||p.barcode.toLowerCase().indexOf(q)>-1||p.name.toLowerCase().indexOf(q)>-1});
  document.getElementById('list').innerHTML=rows.length?rows.map(function(p){
   return '<div class="card"><div style="font-size:20px;font-weight:700">'+esc(p.name)+'</div><div class="muted">'+esc(p.barcode)+'</div><div class="price">NT$'+p.price+'</div>'+
-  '<div class="row"><button onclick="addCart(\\''+esc(p.barcode)+'\\')">＋ 加入加總'+(cart[p.barcode]?'（'+cart[p.barcode]+'）':'')+'</button>'+
-  '<button onclick="openAdd(\\''+esc(p.barcode)+'\\')">編輯</button><button onclick="del(\\''+esc(p.barcode)+'\\')">刪除</button></div></div>'}).join('')
+  '<div class="row"><button onclick="addCart(\''+esc(p.barcode)+'\')">＋ 加入加總'+(cart[p.barcode]?'（'+cart[p.barcode]+'）':'')+'</button>'+
+  '<button onclick="openAdd(\''+esc(p.barcode)+'\')">編輯</button><button onclick="del(\''+esc(p.barcode)+'\')">刪除</button></div></div>'}).join('')
  :'<div class="card">查不到。按「新增商品」把這個條碼存進去。</div>';updateSum()}
 function updateSum(){var n=0,t=0;for(var b in cart){var p=products.filter(function(x){return x.barcode===b})[0];if(p){n+=cart[b];t+=p.price*cart[b]}}
  document.getElementById('sumText').textContent='加總 '+n+' 件 · NT$'+t}
@@ -55,7 +55,7 @@ function cartQty(b,d){cart[b]=(cart[b]||0)+d;if(cart[b]<=0)delete cart[b];render
 function showSum(){var dlg=document.getElementById('cartDlg');if(!dlg.open)return;
  var lines=[],t=0;for(var b in cart){var p=products.filter(function(x){return x.barcode===b})[0];
   if(p){t+=p.price*cart[b];lines.push('<div class="card"><b>'+esc(p.name)+'</b> NT$'+p.price+' × '+cart[b]+' = NT$'+(p.price*cart[b])+
-  '<div class="row"><button onclick="cartQty(\\''+esc(b)+'\\',-1)">－</button><button onclick="cartQty(\\''+esc(b)+'\\',1)">＋</button></div></div>')}}
+  '<div class="row"><button onclick="cartQty(\''+esc(b)+'\',-1)">－</button><button onclick="cartQty(\''+esc(b)+'\',1)">＋</button></div></div>')}}
  document.getElementById('cartList').innerHTML=lines.length?lines.join(''):'<p>清單是空的</p>';
  document.getElementById('cartTotal').textContent='總計 NT$'+t}
 function openCart(){document.getElementById('cartDlg').showModal();showSum()}
